@@ -57,6 +57,21 @@ export class SessionManager {
 		return Object.keys(file.servers);
 	}
 
+	/** Whether `name` is already saved in servers.json. */
+	isSaved(name: string, file: ServersFile): boolean {
+		return Object.prototype.hasOwnProperty.call(file.servers, name);
+	}
+
+	/** Save a server config under `alias` into servers.json. Returns the updated file. */
+	saveServer(alias: string, cfg: ServerConfig, file: ServersFile): ServersFile {
+		const { name: _name, ...rest } = cfg;
+		file.servers[alias] = rest;
+		if (!file.default) file.default = alias;
+		mkdirSync(dirname(this.configPath), { recursive: true });
+		writeFileSync(this.configPath, JSON.stringify(file, null, 2) + "\n", "utf8");
+		return file;
+	}
+
 	listConnected(): { name: string; status: string; webUrl?: string }[] {
 		return [...this.terminals.values()].map((t) => ({
 			name: t.name,

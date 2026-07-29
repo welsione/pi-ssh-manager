@@ -6,6 +6,9 @@
  * the same terminal too.
  *
  *   /ssh connect <name|user@host>   connect a server (starts the web server)
+ *                                    ad-hoc user@host connections offer to be
+ *                                    saved (with an alias, default = host) for
+ *                                    quick reconnect next time
  *   /ssh disconnect [name]          disconnect
  *   /ssh switch <name>              set the active server for the ssh tool
  *   /ssh list                       list configured + connected servers
@@ -65,6 +68,7 @@ export default function (pi: ExtensionAPI) {
 							return;
 						}
 						const cfg = manager.resolveConfig(target, file);
+						const alreadySaved = manager.isSaved(target, file);
 						if (!cfg.password && !cfg.privateKey && !cfg.agent) {
 							// best-effort password prompt
 							const pw = await ctx.ui.input(`Password for ${cfg.user}@${cfg.host}`, "");
@@ -80,6 +84,22 @@ export default function (pi: ExtensionAPI) {
 							"info",
 						);
 						tryOpenBrowser(`${web!.url}/s/${encodeURIComponent(cfg.name)}/`);
+						// Offer to remember ad-hoc connections (user@host not in servers.json)
+						if (!alreadySaved) {
+							const remember = await ctx.ui.confirm(
+								"Remember this server?",
+								`${cfg.user}@${cfg.host}${cfg.port && cfg.port !== 22 ? ":" + cfg.port : ""} — save to servers.json for quick reconnect next time.`,
+							);
+							if (remember) {
+								const alias = await ctx.ui.input(
+									"Alias for this server",
+									cfg.host,
+								);
+								const finalAlias = (alias || "").trim() || cfg.host;
+								manager.saveServer(finalAlias, cfg, file);
+								ctx.ui.notify(`Saved as “${finalAlias}”. Next time: /ssh connect ${finalAlias}`, "info");
+							}
+						}
 						break;
 					}
 					case "disconnect": {
@@ -105,14 +125,16 @@ export default function (pi: ExtensionAPI) {
 					case "list": {
 						const connected = manager.listConnected();
 						const configured = manager.listConfigs(file);
-						const lines: string[] = ["Servers:"];
-						for (const c of connected)
+						const lines: string[] = ["Connected:"];
+						for (const c of connected) {
+							const saved = configured.includes(c.name) ? "" : " (unsaved)";
 							lines.push(
-								`  • ${c.name} [${c.status}]${c.name === manager.getActiveName() ? " (active)" : ""}  ${c.webUrl ?? ""}`,
+								`  • ${c.name} [${c.status}]${c.name === manager.getActiveName() ? " (active)" : ""}${saved}  ${c.webUrl ?? ""}`,
 							);
-						lines.push("Configured:");
+						}
+						lines.push("Saved:");
 						for (const n of configured) lines.push(`  - ${n}`);
-						if (!configured.length) lines.push(`  (edit ${CONFIG_PATH} to add servers)`);
+						if (!configured.length) lines.push(`  (none yet - /ssh connect user@host will offer to save)`);
 						ctx.ui.notify(lines.join("\n"), "info");
 						break;
 					}
@@ -281,6 +303,19 @@ export default function (pi: ExtensionAPI) {
 					"info",
 				);
 				tryOpenBrowser(`${web!.url}/s/${encodeURIComponent(cfg.name)}/`);
+				// Offer to remember ad-hoc connections on startup too
+				if (!manager.isSaved(flag, file)) {
+					const remember = await ctx.ui.confirm(
+						"Remember this server?",
+						`${cfg.user}@${cfg.host}${cfg.port && cfg.port !== 22 ? ":" + cfg.port : ""} - save to servers.json for quick reconnect next time.`,
+					);
+					if (remember) {
+						const alias = await ctx.ui.input("Alias for this server", cfg.host);
+						const finalAlias = (alias || "").trim() || cfg.host;
+						manager.saveServer(finalAlias, cfg, file);
+						ctx.ui.notify(`Saved as “${finalAlias}”. Next time: /ssh connect ${finalAlias}`, "info");
+					}
+				}
 			} catch (e) {
 				ctx.ui.notify(`--ssh connect failed: ${(e as Error).message}`, "error");
 			}
