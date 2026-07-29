@@ -1,0 +1,110 @@
+<!doctype html><html><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>{{NAME}} · ssh</title>
+<link rel="icon" href="{{FAVICON}}">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@xterm/xterm@5.5.0/css/xterm.min.css">
+<style>
+:root{--bg:#1e1e2e;--base:#11111b;--surface:#181825;--surface2:#313244;--text:#cdd6f4;--sub:#a6adc8;--muted:#6c7086;--accent:#89b4fa;--green:#a6e3a1;--yellow:#f9e2af;--red:#f38ba8;--pi:#7fb3d5;--border:#45475a;--border-soft:#313244;--ease:cubic-bezier(.22,1,.36,1)}
+html,body{height:100%;margin:0;background:var(--bg);overflow:hidden}
+#bar{height:36px;background:rgba(17,17,27,.72);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);color:var(--text);font:12px ui-monospace,SFMono-Regular,Menlo,monospace;display:flex;align-items:center;padding:0 14px;gap:12px;border-bottom:1px solid var(--border);position:relative;z-index:6}
+#bar .logo{font-size:15px}
+#bar .server{font-weight:600;color:var(--text);letter-spacing:.02em}
+#bar .addr{color:var(--muted)}
+#bar .sep{width:1px;height:16px;background:var(--border)}
+#bar .spacer{flex:1}
+.dot{display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--c,var(--green));flex-shrink:0}
+.badge{display:inline-flex;align-items:center;gap:6px;font:11px ui-monospace,monospace;padding:3px 9px;border-radius:999px;white-space:nowrap;letter-spacing:.02em}
+.badge.conn{color:var(--green);background:rgba(166,227,161,0.12)}
+.badge.conn.connecting{color:var(--yellow);background:rgba(249,226,175,0.12)}
+.badge.conn.connecting .dot{--c:var(--yellow);animation:pulse 1.2s infinite}
+.badge.conn.disconnected{color:var(--red);background:rgba(243,139,168,0.12)}
+.badge.conn.disconnected .dot{--c:var(--red)}
+.badge.pi{color:var(--pi);background:rgba(127,179,213,0.15);display:none}
+.badge.pi.on{display:inline-flex}
+.badge.pi .dot{--c:var(--pi);animation:pulse 1.2s infinite}
+@keyframes pulse{0%,100%{opacity:1}50%{opacity:.35}}
+#legend{height:26px;display:flex;align-items:center;gap:16px;padding:0 14px;background:var(--base);border-bottom:1px solid var(--border);font:11px ui-monospace,monospace;color:var(--muted);position:absolute;top:36px;left:0;right:0;z-index:5}
+#legend .item{display:flex;align-items:center;gap:6px}
+#legend .tag{font:600 11px ui-monospace,monospace;color:var(--pi);background:rgba(127,179,213,0.15);padding:1px 6px;border-radius:4px;letter-spacing:.02em}
+#term{position:absolute;top:62px;left:0;right:0;bottom:0}
+#toast{position:fixed;bottom:18px;left:50%;transform:translateX(-50%);z-index:8;display:flex;flex-direction:column;gap:8px;align-items:center;pointer-events:none}
+.toast{background:rgba(24,24,37,.92);backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);border:1px solid var(--border);color:var(--sub);font:12px ui-monospace,monospace;padding:8px 14px;border-radius:999px;box-shadow:0 8px 24px rgba(0,0,0,.3);animation:toastIn .2s var(--ease);max-width:80vw;transition:opacity .3s}
+.toast.warn{border-color:rgba(249,226,175,.4);color:var(--yellow)}
+@keyframes toastIn{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}
+@media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+@media(prefers-reduced-transparency:reduce){#bar{background:var(--base);backdrop-filter:none;-webkit-backdrop-filter:none}.toast{background:var(--surface);backdrop-filter:none;-webkit-backdrop-filter:none}}
+</style></head><body>
+<div id="bar">
+  <span class="logo">🖥️</span>
+  <span class="server">{{NAME}}</span>
+  <span class="sep"></span>
+  <span class="addr">{{USER}}@{{HOST}}:{{PORT}}</span>
+  <span class="spacer"></span>
+  <span class="badge pi" id="piBadge"><span class="dot"></span><span id="piText">Pi running</span></span>
+  <span class="badge conn connecting" id="connBadge"><span class="dot"></span><span id="connText">connecting…</span></span>
+</div>
+<div id="legend">
+  <span class="item"><span class="tag">[pi]</span> marks Pi's commands</span>
+  <span class="item">your commands have no marker</span>
+</div>
+<div id="term"></div>
+<div id="toast"></div>
+<script src="https://cdn.jsdelivr.net/npm/@xterm/xterm@5.5.0/lib/xterm.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@xterm/addon-fit@0.10.0/lib/addon-fit.min.js"></script>
+<script>
+const name = {{NAME_JSON}};
+const FitAddonCtor = (typeof FitAddon === "function") ? FitAddon : (window.FitAddon && window.FitAddon.FitAddon) || FitAddon;
+const term = new Terminal({ cursorBlink: true, fontFamily: "ui-monospace,SFMono-Regular,Menlo,monospace", fontSize: 13, lineHeight: 1.2,
+  theme: { background:"#1e1e2e", foreground:"#cdd6f4", cursor:"#f5e0dc", cursorAccent:"#1e1e2e", selectionBackground:"rgba(137,180,250,0.25)",
+    black:"#45475a", red:"#f38ba8", green:"#a6e3a1", yellow:"#f9e2af", blue:"#89b4fa", magenta:"#f5c2e7", cyan:"#94e2d5", white:"#bac2de",
+    brightBlack:"#585b70", brightRed:"#f38ba8", brightGreen:"#a6e3a1", brightYellow:"#f9e2af", brightBlue:"#89b4fa", brightMagenta:"#f5c2e7", brightCyan:"#94e2d5", brightWhite:"#a6adc8" } });
+const fit = new FitAddonCtor(); term.loadAddon(fit);
+term.open(document.getElementById("term")); fit.fit();
+
+const ws = new WebSocket(`ws${location.origin.slice(4)}/s/${encodeURIComponent(name)}/pty`);
+const ev = new WebSocket(`ws${location.origin.slice(4)}/s/${encodeURIComponent(name)}/events`);
+ws.binaryType = "arraybuffer";
+const connBadge = document.getElementById("connBadge");
+const connText = document.getElementById("connText");
+const piBadge = document.getElementById("piBadge");
+const piText = document.getElementById("piText");
+const toastBox = document.getElementById("toast");
+
+function setConn(state, text){ connBadge.classList.remove("connecting","disconnected"); if(state) connBadge.classList.add(state); connText.textContent = text; }
+function toast(msg, kind){ const el = document.createElement("div"); el.className = "toast" + (kind ? " " + kind : ""); el.textContent = msg; toastBox.appendChild(el); setTimeout(() => { el.style.opacity = "0"; setTimeout(() => el.remove(), 300); }, 3000); }
+
+ws.onopen = () => { setConn("", "connected"); sendResize(); };
+ws.onmessage = e => { const buf = e.data instanceof ArrayBuffer ? new Uint8Array(e.data) : new Uint8Array(BufferFromText(e.data)); term.write(buf); };
+ws.onclose = () => { setConn("disconnected", "disconnected"); showDisconnectOverlay(); };
+ev.onmessage = e => {
+  const d = e.data;
+  if (d === "__CLOSE__") { showDisconnectOverlay(); return; }
+  if (d.startsWith("🤖")) { piBadge.classList.add("on"); piText.textContent = "Pi: " + d.replace(/^🤖\s*/, "").slice(0, 40); return; }
+  if (d.startsWith("✔") || d.startsWith("✓")) { piBadge.classList.remove("on"); return; }
+  toast(d, d.startsWith("⚠") ? "warn" : "");
+};
+
+function showDisconnectOverlay() {
+  setConn("disconnected", "disconnected");
+  if (document.getElementById("__disconnect__")) return;
+  const ov = document.createElement("div");
+  ov.id = "__disconnect__";
+  ov.style.cssText = "position:fixed;inset:0;z-index:9999;display:flex;align-items:center;justify-content:center;background:rgba(17,17,27,0.82);backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px)";
+  ov.innerHTML =
+    '<div style="background:var(--surface);border:1px solid var(--border);border-radius:16px;padding:28px 32px;max-width:380px;text-align:center;box-shadow:0 24px 64px rgba(0,0,0,.5);font:14px ui-monospace,monospace;color:var(--text)">' +
+    '<div style="font-size:40px;margin-bottom:10px">🔌</div>' +
+    '<div style="font-size:16px;font-weight:600;margin-bottom:6px">Connection closed</div>' +
+    '<div style="color:var(--muted);font-size:13px;line-height:1.5">This server has been disconnected.<br>Reconnect from pi with <code style="background:var(--surface2);padding:2px 6px;border-radius:6px;color:var(--accent)">/ssh connect ' + name + '</code></div>' +
+    '</div>';
+  document.body.appendChild(ov);
+}
+
+term.onData(d => { if (ws.readyState === 1) ws.send(new TextEncoder().encode(d)); });
+term.onResize(({cols, rows}) => sendResize(cols, rows));
+window.addEventListener("resize", () => fit.fit());
+function sendResize(cols, rows){ cols = cols || term.cols; rows = rows || term.rows;
+  if (ws.readyState === 1) ws.send(JSON.stringify({ type: "resize", cols, rows })); }
+
+function BufferFromText(s){ const a = new Uint8Array(s.length); for (let i=0;i<s.length;i++) a[i]=s.charCodeAt(i)&0xff; return a; }
+</script>
+</body></html>
