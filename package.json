@@ -3,6 +3,9 @@
   "version": "0.1.0",
   "description": "A pi extension that gives Pi and you a shared SSH terminal - Pi's commands stream live to an xterm.js web page where you can also type.",
   "type": "module",
+  "scripts": {
+    "test": "node --experimental-strip-types --test test/*.test.ts"
+  },
   "license": "MIT",
   "author": "welsione",
   "repository": {

@@ -24,6 +24,7 @@ import {
 	formatSize,
 	truncateTail,
 } from "@earendil-works/pi-coding-agent";
+import { tryOpenBrowser } from "./src/browser.ts";
 import { SessionManager } from "./src/session-manager.ts";
 import { WebServer } from "./src/web/server.ts";
 import { SharedTerminal, isInteractiveCommand } from "./src/shared-terminal.ts";
@@ -343,17 +344,4 @@ function writeTemp(label: string, full: string): string {
 	const f = join(dir, "output.txt");
 	writeFileSync(f, full, "utf8");
 	return f;
-}
-
-function tryOpenBrowser(url: string): void {
-	try {
-		const { spawn } = require("node:child_process") as typeof import("node:child_process");
-		const cmd =
-			process.platform === "darwin"
-				? "open"
-				: process.platform === "win32"
-					? "start"
-					: "xdg-open";
-		spawn(cmd, [url], { detached: true, stdio: "ignore" }).unref();
-	} catch {}
 }
