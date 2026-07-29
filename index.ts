@@ -24,11 +24,15 @@ import {
 	formatSize,
 	truncateTail,
 } from "@earendil-works/pi-coding-agent";
+import { fileURLToPath } from "node:url";
+import { dirname, join } from "node:path";
 import { SessionManager } from "./src/session-manager.ts";
 import { WebServer } from "./src/web/server.ts";
 import { SharedTerminal, isInteractiveCommand } from "./src/shared-terminal.ts";
 
-const CONFIG_PATH = joinHome(".pi/agent/extensions/pi-ssh-manager/servers.json");
+// servers.json lives next to this package (works whether installed under
+// ~/.pi/agent/extensions/ or ~/.pi/agent/git/... via `pi install`).
+const CONFIG_PATH = join(dirname(fileURLToPath(import.meta.url)), "servers.json");
 
 export default function (pi: ExtensionAPI) {
 	const manager = new SessionManager(CONFIG_PATH);
@@ -329,12 +333,6 @@ export default function (pi: ExtensionAPI) {
 
 // --- standalone helpers (no pi context needed) ---
 
-function joinHome(rel: string): string {
-	const { homedir } = require("node:os") as typeof import("node:os");
-	const { join } = require("node:path") as typeof import("node:path");
-	return join(homedir(), rel);
-}
-
 function writeTemp(label: string, full: string): string {
 	const { writeFileSync, mkdtempSync } = require("node:fs") as typeof import("node:fs");
 	const { tmpdir } = require("node:os") as typeof import("node:os");
@@ -348,12 +346,13 @@ function writeTemp(label: string, full: string): string {
 function tryOpenBrowser(url: string): void {
 	try {
 		const { spawn } = require("node:child_process") as typeof import("node:child_process");
-		const cmd =
-			process.platform === "darwin"
-				? "open"
-				: process.platform === "win32"
-					? "start"
-					: "xdg-open";
-		spawn(cmd, [url], { detached: true, stdio: "ignore" }).unref();
+		// Windows: `start` is a cmd.exe builtin, not an executable - must run via cmd.
+		// The empty "" title arg prevents `start` from treating a quoted URL as a title.
+		if (process.platform === "win32") {
+			spawn("cmd", ["/c", "start", "", url], { detached: true, stdio: "ignore" }).unref();
+		} else {
+			const cmd = process.platform === "darwin" ? "open" : "xdg-open";
+			spawn(cmd, [url], { detached: true, stdio: "ignore" }).unref();
+		}
 	} catch {}
 }
