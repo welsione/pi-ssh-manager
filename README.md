@@ -119,6 +119,10 @@ at `http://127.0.0.1:<port>/s/<name>/`. The dashboard at `/` lists them all.
 - A status bar shows connection state and a "🤖 Pi running…" indicator when Pi
   has a command in flight.
 - Multiple tabs can attach to the same session.
+- When a server is **disconnected** (`/ssh disconnect` or connection lost after
+  reconnect attempts are exhausted), its terminal page closes itself - trying
+  `window.close()`, then falling back to a "disconnected" screen and redirecting
+  to the dashboard.
 
 ## Pi's tools
 
