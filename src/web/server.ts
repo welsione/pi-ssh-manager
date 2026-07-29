@@ -41,12 +41,13 @@ export class WebServer {
 
 	private handleHttp(req: http.IncomingMessage, res: http.ServerResponse): void {
 		const url = req.url || "/";
-		if (url === "/" || url === "/index.html") {
+		const path = new URL(url, "http://localhost").pathname;
+		if (path === "/" || path === "/index.html") {
 			res.setHeader("content-type", "text/html; charset=utf-8");
 			res.end(dashboardHtml(this.manager));
 			return;
 		}
-		const m = url.match(/^\/s\/([^/]+)\/?$/);
+		const m = path.match(/^\/s\/([^/]+)\/?$/);
 		if (m) {
 			const name = decodeURIComponent(m[1]);
 			res.setHeader("content-type", "text/html; charset=utf-8");
@@ -173,23 +174,28 @@ const statusEl = document.querySelector("#bar .status");
 
 ws.onopen = () => { statusEl.textContent = "connected"; sendResize(); };
 ws.onmessage = e => { const buf = e.data instanceof ArrayBuffer ? new Uint8Array(e.data) : new Uint8Array(BufferFromText(e.data)); term.write(buf); };
-ws.onclose = () => { statusEl.textContent = "disconnected"; };
+ws.onclose = () => { showDisconnectOverlay(); };
 ev.onmessage = e => {
-  if (e.data === "__CLOSE__") { closePage(); return; }
+  if (e.data === "__CLOSE__") { showDisconnectOverlay(); return; }
   statusEl.textContent = e.data;
 };
 
-function closePage() {
-  statusEl.textContent = "disconnected - closing…";
-  // Try to close the tab (only works for script-opened windows).
-  try { window.close(); } catch {}
-  // Fallback: replace the terminal with a disconnected screen and head to the dashboard.
-  document.getElementById("term").innerHTML =
-    '<div style="position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;color:#cdd6f4;font:14px ui-monospace,monospace;background:#1e1e2e">' +
-    '<div>🔌 This server has been disconnected.</div>' +
-    '<a href="/" style="color:#89b4fa">← back to dashboard</a></div>';
-  // Give window.close() a moment, then redirect home if still open.
-  setTimeout(() => { try { window.location.href = "/"; } catch {} }, 1200);
+// Cover the terminal with a non-interactive overlay marking it disconnected.
+// Browsers block window.close() for tabs not opened by script, so instead of
+// closing/redirecting we just dim the page and clearly mark the state, with a
+// link back to the dashboard and the reconnect command.
+function showDisconnectOverlay() {
+  statusEl.textContent = "disconnected";
+  if (document.getElementById("__disconnect__")) return;
+  const ov = document.createElement("div");
+  ov.id = "__disconnect__";
+  ov.style.cssText = "position:fixed;inset:0;z-index:9999;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:16px;background:rgba(17,17,27,0.86);backdrop-filter:blur(2px);color:#cdd6f4;font:14px ui-monospace,monospace";
+  ov.innerHTML =
+    '<div style="font-size:40px">🔌</div>' +
+    '<div style="font-size:18px;font-weight:600">This server has been disconnected</div>' +
+    '<div style="color:#a6adc8">The SSH session was closed. Reconnect from pi with <code style="background:#313244;padding:2px 6px;border-radius:4px">/ssh connect ' + name + '</code></div>' +
+    '<a href="/" style="color:#89b4fa;text-decoration:none;padding:8px 16px;border:1px solid #45475a;border-radius:6px">← back to dashboard</a>';
+  document.body.appendChild(ov);
 }
 
 term.onData(d => { if (ws.readyState === 1) ws.send(new TextEncoder().encode(d)); });
