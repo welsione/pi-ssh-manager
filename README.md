@@ -89,13 +89,18 @@ servers:
 In pi:
 
 ```
-/ssh connect prod            # connect; starts web server, prints + opens the terminal URL
-/ssh connect ubuntu@1.2.3.4  # ad-hoc, no config needed
-/ssh list                    # list configured + connected servers
+/ssh connect prod            # connect (saved server); starts web server, prints + opens the terminal URL
+/ssh connect ubuntu@1.2.3.4  # ad-hoc connect; after connecting, you're asked whether to remember it
+/ssh list                    # list connected + saved servers (unsaved ones are marked)
 /ssh switch dev              # set the active server Pi's ssh tool targets
 /ssh disconnect [name]       # disconnect one (or the active one)
 /ssh url                     # reprint the dashboard URL
 ```
+
+When you connect to an **ad-hoc** server (`user@host` that isn't in `servers.json`),
+pi-ssh-manager asks whether to remember it. If you say yes, you can give it an
+alias (default: the host/IP) and it's saved to `servers.json` so next time you
+can just `/ssh connect <alias>`. Already-saved servers connect silently.
 
 Connect on startup:
 

@@ -86,13 +86,18 @@ cd ~/.pi/agent/extensions/pi-ssh-manager && npm install
 在 pi 里：
 
 ```
-/ssh connect prod            # 连接；启动 web 服务，打印并打开终端 URL
-/ssh connect ubuntu@1.2.3.4  # 临时连接，无需配置
-/ssh list                    # 列出已配置 + 已连接的服务器
+/ssh connect prod            # 连接（已保存的服务器）；启动 web 服务，打印并打开终端 URL
+/ssh connect ubuntu@1.2.3.4  # 临时连接；连接后会询问是否记住
+/ssh list                    # 列出已连接 + 已保存的服务器（未保存的会标出）
 /ssh switch dev              # 切换 Pi 的 ssh 工具的目标活动服务器
 /ssh disconnect [name]       # 断开一个（或活动服务器）
 /ssh url                     # 重新打印 dashboard URL
 ```
+
+连接**临时**服务器（不在 `servers.json` 里的 `user@host`）时，pi-ssh-manager
+会询问是否记住。选是的话可以设置别名（默认用 host/IP），保存到
+`servers.json`，下次直接 `/ssh connect <别名>` 即可。已保存的服务器连接时不会
+再问。
 
 启动时连接：
 
