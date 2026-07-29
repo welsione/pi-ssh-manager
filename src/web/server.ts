@@ -50,8 +50,9 @@ export class WebServer {
 		const m = path.match(/^\/s\/([^/]+)\/?$/);
 		if (m) {
 			const name = decodeURIComponent(m[1]);
+			const term = this.manager.get(name);
 			res.setHeader("content-type", "text/html; charset=utf-8");
-			res.end(terminalHtml(name, this.url));
+			res.end(terminalHtml(name, this.url, term ? { host: term.host, user: term.user, port: term.port } : undefined));
 			return;
 		}
 		res.statusCode = 404;
@@ -79,9 +80,14 @@ export class WebServer {
 	}
 
 	private attachPty(ws: WebSocket, term: SharedTerminal): void {
-		// Send output to this client.
+		// Send output to this client, tinting Pi's command output region so it's
+		// visually distinct from user-typed commands. We detect the OSC 9
+		// PISTART/PIDONE markers in the raw stream and wrap the region with ANSI
+		// color codes for the web client only (Pi's own MarkerParser sees the raw
+		// stream on a separate tap, so its captured result is unaffected).
+		const fmt = new WebFormatter();
 		const removeTap = term.addTap((chunk) => {
-			if (ws.readyState === ws.OPEN) ws.send(chunk);
+			if (ws.readyState === ws.OPEN) ws.send(fmt.feed(chunk));
 		});
 		// Input from client: binary = raw keystrokes, text = JSON control.
 		ws.on("message", (data, isBinary) => {
@@ -117,75 +123,125 @@ export class WebServer {
 }
 
 function dashboardHtml(manager: SessionManager): string {
-	const rows = manager
-		.listConnected()
-		.map(
-			(t) =>
-				`<tr><td><a href="/s/${encodeURIComponent(t.name)}/">${escapeHtml(t.name)}</a></td>` +
-				`<td>${escapeHtml(t.status)}</td>` +
-				`<td>${t.webUrl ? `<a href="${t.webUrl}/s/${encodeURIComponent(t.name)}/">open</a>` : ""}</td></tr>`,
-		)
+	const connected = manager.listConnected();
+	const cards = connected
+		.map((t) => {
+			const enc = encodeURIComponent(t.name);
+			const isActive = t.name === manager.getActiveName();
+			const statusColor = t.status === "connected" ? "#a6e3a1" : t.status === "connecting" ? "#f9e2af" : "#f38ba8";
+			const statusBg = t.status === "connected" ? "rgba(166,227,161,0.12)" : t.status === "connecting" ? "rgba(249,226,175,0.12)" : "rgba(243,139,168,0.12)";
+			return `<a class="card${isActive ? " active" : ""}" href="/s/${enc}/">
+				<div class="card-head">
+					<span class="card-name">${escapeHtml(t.name)}</span>
+					<span class="badge" style="color:${statusColor};background:${statusBg}">● ${escapeHtml(t.status)}</span>
+				</div>
+				<div class="card-meta">${escapeHtml(t.user)}@${escapeHtml(t.host)}:${t.port}${isActive ? " · active" : ""}</div>
+			</a>`;
+		})
 		.join("");
 	return `<!doctype html><html><head><meta charset="utf-8">
 <title>pi-ssh-manager</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Ctext y='.9em' font-size='90'%3E🖥️%3C/text%3E%3C/svg%3E">
 <style>
-body{font:14px -apple-system,system-ui,sans-serif;max-width:760px;margin:40px auto;padding:0 16px;color:#222}
-h1{font-size:18px} a{color:#2563eb} table{border-collapse:collapse;width:100%}
-td,th{text-align:left;padding:6px 8px;border-bottom:1px solid #eee}
-.empty{color:#888} code{background:#f4f4f4;padding:1px 4px;border-radius:3px}
+:root{--bg:#1e1e2e;--surface:#181825;--surface2:#313244;--text:#cdd6f4;--sub:#a6adc8;--muted:#6c7086;--accent:#89b4fa;--green:#a6e3a1;--border:#45475a}
+*{box-sizing:border-box}
+body{font:14px -apple-system,system-ui,sans-serif;background:var(--bg);color:var(--text);margin:0;min-height:100vh;padding:32px 16px}
+.wrap{max-width:680px;margin:0 auto}
+h1{font-size:20px;margin:0 0 4px;display:flex;align-items:center;gap:8px}
+h1 .logo{font-size:24px}
+.sub{color:var(--muted);font-size:13px;margin-bottom:24px}
+.hint{background:var(--surface);border:1px solid var(--border);border-radius:10px;padding:12px 16px;color:var(--sub);font-size:13px;margin-bottom:20px}
+.hint code{background:var(--surface2);padding:2px 6px;border-radius:4px;color:var(--accent);font:12px ui-monospace,monospace}
+.cards{display:grid;gap:12px}
+.card{display:block;text-decoration:none;color:inherit;background:var(--surface);border:1px solid var(--border);border-radius:12px;padding:14px 16px;transition:border-color .15s,transform .1s}
+.card:hover{border-color:var(--accent);transform:translateY(-1px)}
+.card.active{border-color:var(--green)}
+.card-head{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:6px}
+.card-name{font-weight:600;font-size:15px}
+.badge{font-size:11px;font:11px ui-monospace,monospace;padding:2px 8px;border-radius:999px;white-space:nowrap}
+.card-meta{color:var(--muted);font:12px ui-monospace,monospace}
+.empty{color:var(--muted);text-align:center;padding:40px 0;font-size:13px}
 </style></head><body>
-<h1>pi-ssh-manager — connected servers</h1>
-<p>Use <code>/ssh connect &lt;name&gt;</code> in pi to connect a server. Each connected server gets its own live terminal below.</p>
-<table><thead><tr><th>server</th><th>status</th><th></th></tr></thead><tbody>
-${rows || `<tr><td colspan="3" class="empty">No servers connected yet.</td></tr>`}
-</tbody></table>
+<div class="wrap">
+<h1><span class="logo">🖥️</span> pi-ssh-manager</h1>
+<div class="sub">shared SSH terminal · ${connected.length} server${connected.length === 1 ? "" : "s"} connected</div>
+<div class="hint">Connect more servers in pi with <code>/ssh connect &lt;name|user@host&gt;</code>. Click a card to open its live terminal.</div>
+<div class="cards">
+${cards || `<div class="empty">No servers connected yet.<br>Run <code>/ssh connect</code> in pi to start.</div>`}
+</div>
+</div>
 </body></html>`;
 }
 
-function terminalHtml(name: string, baseUrl: string): string {
+function terminalHtml(name: string, baseUrl: string, info?: { host: string; user: string; port: number }): string {
+	const host = info?.host ?? "";
+	const user = info?.user ?? "";
+	const port = info?.port ?? 22;
 	return `<!doctype html><html><head><meta charset="utf-8">
-<title>${escapeHtml(name)} — ssh</title>
+<title>${escapeHtml(name)} - ssh</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Ctext y='.9em' font-size='90'%3E🖥️%3C/text%3E%3C/svg%3E">
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@xterm/xterm@5.5.0/css/xterm.min.css">
 <style>
-html,body{height:100%;margin:0;background:#1e1e2e}
-#bar{height:24px;background:#11111b;color:#cdd6f4;font:12px ui-monospace,monospace;
-  display:flex;align-items:center;padding:0 10px;gap:10px}
-#bar .name{font-weight:600}
-#bar .status{color:#a6adc8;flex:1;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
-#bar a{color:#89b4fa;text-decoration:none}
-#term{position:absolute;top:24px;left:0;right:0;bottom:0}
+:root{--bg:#1e1e2e;--bar:#11111b;--surface:#313244;--text:#cdd6f4;--sub:#a6adc8;--muted:#6c7086;--accent:#89b4fa;--green:#a6e3a1;--pi:#7fb3d5;--border:#45475a}
+html,body{height:100%;margin:0;background:var(--bg)}
+#bar{height:32px;background:var(--bar);color:var(--text);font:12px ui-monospace,monospace;
+  display:flex;align-items:center;padding:0 12px;gap:10px;border-bottom:1px solid var(--border)}
+#bar .logo{font-size:14px}
+#bar .server{font-weight:600;color:var(--text)}
+#bar .addr{color:var(--muted)}
+#bar .spacer{flex:1}
+.badge{font:11px ui-monospace,monospace;padding:2px 8px;border-radius:999px;white-space:nowrap}
+.badge.conn{color:var(--green);background:rgba(166,227,161,0.12)}
+.badge.pi{color:var(--pi);background:rgba(127,179,213,0.15);display:none}
+.badge.pi.on{display:inline-block}
+.badge.pi::before{content:"";display:inline-block;width:6px;height:6px;border-radius:50%;background:var(--pi);margin-right:5px;vertical-align:middle;animation:pulse 1.2s infinite}
+@keyframes pulse{0%,100%{opacity:1}50%{opacity:.3}}
+#legend{position:absolute;top:32px;left:0;right:0;z-index:5;display:flex;gap:14px;padding:3px 12px;background:var(--bar);border-bottom:1px solid var(--border);font:11px ui-monospace,monospace;color:var(--muted)}
+#legend .item{display:flex;align-items:center;gap:5px}
+#legend .swatch{width:10px;height:10px;border-radius:2px}
+#legend .swatch.pi{background:var(--pi)}
+#legend .swatch.you{background:var(--text)}
+#term{position:absolute;top:58px;left:0;right:0;bottom:0}
 </style></head><body>
-<div id="bar"><span class="name">${escapeHtml(name)}</span><span class="status">connecting…</span><a href="/">dashboard</a></div>
+<div id="bar">
+  <span class="logo">🖥️</span>
+  <span class="server">${escapeHtml(name)}</span>
+  <span class="addr">${escapeHtml(user)}@${escapeHtml(host)}:${port}</span>
+  <span class="spacer"></span>
+  <span class="badge pi" id="piBadge">Pi running</span>
+  <span class="badge conn" id="connBadge">● connecting…</span>
+</div>
+<div id="legend">
+  <span class="item"><span class="swatch pi"></span> Pi's command output</span>
+  <span class="item"><span class="swatch you"></span> your commands &amp; output</span>
+</div>
 <div id="term"></div>
 <script src="https://cdn.jsdelivr.net/npm/@xterm/xterm@5.5.0/lib/xterm.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/@xterm/addon-fit@0.10.0/lib/addon-fit.min.js"></script>
 <script>
 const name = ${JSON.stringify(name)};
-// CDN UMD bundles export as { FitAddon: Class } on window; normalize.
 const FitAddonCtor = (typeof FitAddon === "function") ? FitAddon : (window.FitAddon && window.FitAddon.FitAddon) || FitAddon;
-const term = new Terminal({ cursorBlink: true, fontFamily: "ui-monospace,monospace", fontSize: 13 });
+const term = new Terminal({ cursorBlink: true, fontFamily: "ui-monospace,SFMono-Regular,Menlo,monospace", fontSize: 13, lineHeight: 1.2 });
 const fit = new FitAddonCtor(); term.loadAddon(fit);
 term.open(document.getElementById("term")); fit.fit();
 
 const ws = new WebSocket(\`ws\${location.origin.slice(4)}/s/\${encodeURIComponent(name)}/pty\`);
 const ev = new WebSocket(\`ws\${location.origin.slice(4)}/s/\${encodeURIComponent(name)}/events\`);
 ws.binaryType = "arraybuffer";
-const statusEl = document.querySelector("#bar .status");
+const connBadge = document.getElementById("connBadge");
+const piBadge = document.getElementById("piBadge");
 
-ws.onopen = () => { statusEl.textContent = "connected"; sendResize(); };
+ws.onopen = () => { connBadge.textContent = "● connected"; sendResize(); };
 ws.onmessage = e => { const buf = e.data instanceof ArrayBuffer ? new Uint8Array(e.data) : new Uint8Array(BufferFromText(e.data)); term.write(buf); };
-ws.onclose = () => { showDisconnectOverlay(); };
+ws.onclose = () => { connBadge.textContent = "● disconnected"; connBadge.style.color = "#f38ba8"; connBadge.style.background = "rgba(243,139,168,0.12)"; showDisconnectOverlay(); };
 ev.onmessage = e => {
   if (e.data === "__CLOSE__") { showDisconnectOverlay(); return; }
-  statusEl.textContent = e.data;
+  if (e.data.startsWith("\u{1F916}")) { piBadge.classList.add("on"); piBadge.textContent = "Pi: " + e.data.replace(/^\u{1F916}\s*/, "").slice(0, 40); return; }
+  if (e.data.startsWith("\u2714") || e.data.startsWith("\u2713")) { piBadge.classList.remove("on"); return; }
 };
 
-// Cover the terminal with a non-interactive overlay marking it disconnected.
-// Browsers block window.close() for tabs not opened by script, so instead of
-// closing/redirecting we just dim the page and clearly mark the state, with a
-// link back to the dashboard and the reconnect command.
 function showDisconnectOverlay() {
-  statusEl.textContent = "disconnected";
+  connBadge.textContent = "● disconnected";
   if (document.getElementById("__disconnect__")) return;
   const ov = document.createElement("div");
   ov.id = "__disconnect__";
@@ -193,8 +249,7 @@ function showDisconnectOverlay() {
   ov.innerHTML =
     '<div style="font-size:40px">🔌</div>' +
     '<div style="font-size:18px;font-weight:600">This server has been disconnected</div>' +
-    '<div style="color:#a6adc8">The SSH session was closed. Reconnect from pi with <code style="background:#313244;padding:2px 6px;border-radius:4px">/ssh connect ' + name + '</code></div>' +
-    '<a href="/" style="color:#89b4fa;text-decoration:none;padding:8px 16px;border:1px solid #45475a;border-radius:6px">← back to dashboard</a>';
+    '<div style="color:#a6adc8">Reconnect from pi with <code style="background:#313244;padding:2px 6px;border-radius:4px">/ssh connect ' + name + '</code></div>';
   document.body.appendChild(ov);
 }
 
@@ -215,4 +270,73 @@ function escapeHtml(s: string): string {
 		.replace(/</g, "&lt;")
 		.replace(/>/g, "&gt;")
 		.replace(/"/g, "&quot;");
+}
+
+/**
+ * Tints the PTY stream for web clients: wraps the region between the OSC 9
+ * PISTART and PIDONE markers (Pi's command output) with ANSI color codes so
+ * Pi's output is visually distinct from user-typed commands. The OSC marker
+ * bytes themselves are passed through unchanged (xterm.js ignores unknown OSC
+ * sequences, so they stay invisible).
+ */
+const PI_TINT = "\x1b[38;5;110m"; // soft cyan
+const PI_RESET = "\x1b[0m";
+
+class WebFormatter {
+	// State machine to handle OSC 9 markers split across chunks.
+	private state: "normal" | "osc" = "normal";
+	private oscBuf = "";
+
+	feed(chunk: Buffer): Buffer {
+		const out: number[] = [];
+		const push = (s: string) => { for (let k = 0; k < s.length; k++) out.push(s.charCodeAt(k)); };
+		let i = 0;
+		while (i < chunk.length) {
+			const b = chunk[i];
+			if (this.state === "normal") {
+				if (b === 0x1b && i + 3 < chunk.length && chunk[i + 1] === 0x5d && chunk[i + 2] === 0x39 && chunk[i + 3] === 0x3b) {
+					// Start of an OSC 9 sequence with at least the prefix fully here.
+					this.state = "osc";
+					this.oscBuf = "";
+					i += 4;
+				} else if (b === 0x1b) {
+					// ESC that might start a split OSC 9; peek ahead conservatively.
+					this.state = "osc";
+					this.oscBuf = String.fromCharCode(b);
+					i++;
+				} else {
+					out.push(b);
+					i++;
+				}
+			} else {
+				// osc state: accumulate until BEL (0x07)
+				if (b === 0x07) {
+					const full = this.oscBuf;
+					// Reconstruct the full ESC ] 9 ; <payload> BEL
+					const isOsc9 = full.charCodeAt(0) === 0x1b && full.charCodeAt(1) === 0x5d && full.charCodeAt(2) === 0x39 && full.charCodeAt(3) === 0x3b;
+					const payload = isOsc9 ? full.slice(4) : null;
+					if (payload === "PISTART") {
+						push(PI_TINT);
+						push(full);
+						push(String.fromCharCode(b));
+					} else if (payload && payload.startsWith("PIDONE")) {
+						push(full);
+						push(String.fromCharCode(b));
+						push(PI_RESET);
+					} else {
+						// Not an OSC 9 marker we care about (or not OSC 9 at all) - emit verbatim.
+						push(full);
+						push(String.fromCharCode(b));
+					}
+					this.state = "normal";
+					this.oscBuf = "";
+					i++;
+				} else {
+					this.oscBuf += String.fromCharCode(b);
+					i++;
+				}
+			}
+		}
+		return Buffer.from(out);
+	}
 }

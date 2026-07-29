@@ -72,10 +72,13 @@ export class SessionManager {
 		return file;
 	}
 
-	listConnected(): { name: string; status: string; webUrl?: string }[] {
+	listConnected(): { name: string; status: string; host: string; user: string; port: number; webUrl?: string }[] {
 		return [...this.terminals.values()].map((t) => ({
 			name: t.name,
 			status: t.status,
+			host: t.host,
+			user: t.user,
+			port: t.port,
 			webUrl: t.webUrl,
 		}));
 	}
