@@ -74,6 +74,12 @@ type EventSub = (text: string) => void;
 
 export class SharedTerminal {
 	readonly name: string;
+	/** Remote host (for display). */
+	host = "";
+	/** Remote user (for display). */
+	user = "";
+	/** Remote port (for display). */
+	port = 22;
 	status: TerminalStatus = "disconnected";
 	/** Base web URL, e.g. http://127.0.0.1:38271 (page is at /s/<name>/). */
 	webUrl?: string;
@@ -94,6 +100,9 @@ export class SharedTerminal {
 
 	async connect(cfg: ServerConfig): Promise<void> {
 		this.lastConfig = cfg;
+		this.host = cfg.host;
+		this.user = cfg.user;
+		this.port = cfg.port ?? 22;
 		this.intentionallyClosed = false;
 		await this.doConnect(cfg);
 	}
