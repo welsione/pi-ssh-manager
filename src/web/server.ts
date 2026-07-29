@@ -174,7 +174,23 @@ const statusEl = document.querySelector("#bar .status");
 ws.onopen = () => { statusEl.textContent = "connected"; sendResize(); };
 ws.onmessage = e => { const buf = e.data instanceof ArrayBuffer ? new Uint8Array(e.data) : new Uint8Array(BufferFromText(e.data)); term.write(buf); };
 ws.onclose = () => { statusEl.textContent = "disconnected"; };
-ev.onmessage = e => { statusEl.textContent = e.data; };
+ev.onmessage = e => {
+  if (e.data === "__CLOSE__") { closePage(); return; }
+  statusEl.textContent = e.data;
+};
+
+function closePage() {
+  statusEl.textContent = "disconnected - closing…";
+  // Try to close the tab (only works for script-opened windows).
+  try { window.close(); } catch {}
+  // Fallback: replace the terminal with a disconnected screen and head to the dashboard.
+  document.getElementById("term").innerHTML =
+    '<div style="position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;color:#cdd6f4;font:14px ui-monospace,monospace;background:#1e1e2e">' +
+    '<div>🔌 This server has been disconnected.</div>' +
+    '<a href="/" style="color:#89b4fa">← back to dashboard</a></div>';
+  // Give window.close() a moment, then redirect home if still open.
+  setTimeout(() => { try { window.location.href = "/"; } catch {} }, 1200);
+}
 
 term.onData(d => { if (ws.readyState === 1) ws.send(new TextEncoder().encode(d)); });
 term.onResize(({cols, rows}) => sendResize(cols, rows));

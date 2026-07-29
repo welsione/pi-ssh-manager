@@ -187,6 +187,8 @@ export class SharedTerminal {
 		this.reconnecting = false;
 		this.status = "error";
 		this.onStatus?.(this.status);
+		// Reconnect exhausted - tell web clients to close their terminal page.
+		this.emitEvent("__CLOSE__");
 		return {
 			reconnected: false,
 			attempts: this.maxReconnectAttempts,
@@ -344,6 +346,8 @@ export class SharedTerminal {
 		this.taps.clear();
 		this.status = "disconnected";
 		this.onStatus?.(this.status);
+		// Tell web clients to close/redirect their terminal page.
+		this.emitEvent("__CLOSE__");
 	}
 
 	/** Whether a reconnect is currently in progress. */
