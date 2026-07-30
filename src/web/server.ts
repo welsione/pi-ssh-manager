@@ -83,9 +83,8 @@ export class WebServer {
 	}
 
 	private attachPty(ws: WebSocket, term: SharedTerminal): void {
-		// Forward PTY output verbatim. Pi's commands are labelled with a `[pi]`
-		// prefix by buildInjection (see marker.ts); the OSC 9 markers pass through
-		// and are ignored by xterm.js, so no stream rewriting is needed here.
+		// Forward PTY output verbatim. The OSC 9 markers pass through and are
+		// ignored by xterm.js, so no stream rewriting is needed here.
 		const removeTap = term.addTap((chunk) => {
 			if (ws.readyState === ws.OPEN) ws.send(chunk);
 		});

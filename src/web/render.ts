@@ -4,9 +4,8 @@
  *
  * - dashboard.html / terminal.html are read once at load and filled per request
  *   via {{KEY}} placeholders (see `fill`).
- * - Pi vs. user commands are distinguished by a `[pi]` text label emitted by
- *   buildInjection (see marker.ts), not by color, so the PTY stream is forwarded
- *   to the browser verbatim.
+ * - The PTY stream is forwarded to the browser verbatim; OSC 9 markers are
+ *   ignored by xterm.js and stay invisible.
  */
 
 import { readFileSync } from "node:fs";
