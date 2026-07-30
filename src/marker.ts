@@ -8,12 +8,11 @@
  *   PISTART marker:  ESC ] 9 ; PISTART        BEL
  *   PIDONE  marker:  ESC ] 9 ; PIDONE:<exit>:<pwd>  BEL
  *
- * Pi writes a short shell snippet (see buildInjection) that disables echo,
- * prints a `[pi] <cmd>` label with a blank-line gap, runs <cmd> wrapped in
- * PISTART/PIDONE, then restores echo.
+ * The shell line Pi writes is:
+ *   printf '\x1b]9;PISTART\x07'; <cmd>; __pi_code=$?; printf '\x1b]9;PIDONE:%d:%s\x07' "$__pi_code" "$PWD"
  *
- * - The `[pi]` label, the scaffolding Pi writes and the remote prompts all
- *   fall OUTSIDE the markers, so they never pollute Pi's captured result.
+ * - The echoed command line and the remote prompt fall OUTSIDE the markers,
+ *   so they never pollute Pi's captured result.
  * - "Clean" output = bytes between PISTART and PIDONE with all ANSI escape
  *   sequences (CSI/OSC) stripped, giving Pi readable command output.
  */
@@ -122,28 +121,7 @@ export class MarkerParser {
 	}
 }
 
-/**
- * Build the shell injection that wraps a command with start/done markers and
- * labels Pi's command line with `[pi]`.
- *
- * Echo is turned off first so the printf scaffolding isn't echoed back as ugly
- * literal text; the `[pi] <command>` label is printed with a blank-line gap;
- * the command runs wrapped in PISTART/PIDONE; then echo is restored.
- * `runCommand` also restores echo in its `finally`, so a timeout/Ctrl-C mid
- * command can't leave the terminal echo-less.
- *
- * Unix shell syntax (printf/$?/$PWD/stty). The local pi-ssh-manager process is
- * cross-platform (Node), but the remote host is always a Unix box reached over
- * SSH, so this only ever runs there.
- */
+/** Build the shell injection that wraps a command with start/done markers. */
 export function buildInjection(command: string): string {
-	// Single-quote-escape the command for the [pi] label only; the command
-	// itself runs verbatim in the marker line below.
-	const esc = command.replace(/'/g, "'\\''");
-	return (
-		"stty -echo\n" +
-		`printf '\\x1b[2K\\x1b[1A\\x1b[2K\\r[pi] %s\\n\\n' '${esc}'\n` +
-		`printf '\\r\\x1b[K\\x1b]9;PISTART\\x07'; ${command}; __pi_code=$?; printf '\\x1b]9;PIDONE:%d:%s\\x07' "$__pi_code" "$PWD"\n` +
-		`printf '\\r\\x1b[K'; stty echo\n`
-	);
+	return `printf '\\x1b]9;PISTART\\x07'; ${command}; __pi_code=$?; printf '\\x1b]9;PIDONE:%d:%s\\x07' "$__pi_code" "$PWD"\n`;
 }

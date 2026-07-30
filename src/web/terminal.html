@@ -23,10 +23,7 @@ html,body{height:100%;margin:0;background:var(--bg);overflow:hidden}
 .badge.pi.on{display:inline-flex}
 .badge.pi .dot{--c:var(--pi);animation:pulse 1.2s infinite}
 @keyframes pulse{0%,100%{opacity:1}50%{opacity:.35}}
-#legend{height:26px;display:flex;align-items:center;gap:16px;padding:0 14px;background:var(--base);border-bottom:1px solid var(--border);font:11px ui-monospace,monospace;color:var(--muted);position:absolute;top:36px;left:0;right:0;z-index:5}
-#legend .item{display:flex;align-items:center;gap:6px}
-#legend .tag{font:600 11px ui-monospace,monospace;color:var(--pi);background:rgba(127,179,213,0.15);padding:1px 6px;border-radius:4px;letter-spacing:.02em}
-#term{position:absolute;top:62px;left:0;right:0;bottom:0}
+#term{position:absolute;top:36px;left:0;right:0;bottom:0}
 #toast{position:fixed;bottom:18px;left:50%;transform:translateX(-50%);z-index:8;display:flex;flex-direction:column;gap:8px;align-items:center;pointer-events:none}
 .toast{background:rgba(24,24,37,.92);backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);border:1px solid var(--border);color:var(--sub);font:12px ui-monospace,monospace;padding:8px 14px;border-radius:999px;box-shadow:0 8px 24px rgba(0,0,0,.3);animation:toastIn .2s var(--ease);max-width:80vw;transition:opacity .3s}
 .toast.warn{border-color:rgba(249,226,175,.4);color:var(--yellow)}
@@ -42,10 +39,6 @@ html,body{height:100%;margin:0;background:var(--bg);overflow:hidden}
   <span class="spacer"></span>
   <span class="badge pi" id="piBadge"><span class="dot"></span><span id="piText">Pi running</span></span>
   <span class="badge conn connecting" id="connBadge"><span class="dot"></span><span id="connText">connecting…</span></span>
-</div>
-<div id="legend">
-  <span class="item"><span class="tag">[pi]</span> marks Pi's commands</span>
-  <span class="item">your commands have no marker</span>
 </div>
 <div id="term"></div>
 <div id="toast"></div>

@@ -297,12 +297,6 @@ export class SharedTerminal {
 				ch.write(buildInjection(command));
 			});
 		} finally {
-			// buildInjection disables echo; restore it so a timeout/Ctrl-C mid
-			// command can't leave the terminal echo-less. Best-effort: the channel
-			// may already be gone.
-			try {
-				ch?.write("stty echo\n");
-			} catch {}
 			removeTap();
 			this.setBusy(false);
 		}
